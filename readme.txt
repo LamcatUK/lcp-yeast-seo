@@ -3,7 +3,7 @@ Tags: seo, schema, sitemap, meta description, open graph
 Requires at least: 6.0
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 0.25.0
+Stable tag: 0.25.1
 
 Per-post SEO controls for titles, descriptions, social tags, canonical URLs and schema, with XML sitemaps. Built to replace Yoast one feature at a time.
 
@@ -33,6 +33,10 @@ After every deploy, run the smoke test against the live site. It checks the site
     LCP_SMOKE_URL=https://example.com LCP_SMOKE_ARCHIVE=/guides/ composer test:smoke
 
 == Changelog ==
+
+= 0.25.1 =
+* Fix: exported CSVs showed odd characters in Excel ("Womenâ€™s Wellness Walks in Surrey â€“ Back on Track" for "Women’s Wellness Walks in Surrey – Back on Track"). The files were correct UTF-8, but without the byte-order mark Excel guesses Windows-1252. The export, the skipped-rows file and the backup now start with the UTF-8 mark, so Excel, Numbers and Sheets all read them correctly.
+* Fix: the importer repairs text that has been through the wrong character set, so a file that was opened and re-saved in Excel cannot write garbled characters back into your site. A file saved as plain Windows-1252 "CSV" is converted, and text already garbled ("â€™", "Ã©") is put back, but only when the repair is exact: ordinary text that happens to contain "Ã" or an emoji is left alone.
 
 = 0.25.0 =
 * New: readable copies of the sitemap, for tools that cannot read XML (some AI assistants reject `application/xml`). Tick "Readable copies" under XML sitemaps. `/sitemap.txt` lists every address, one per line, as `text/plain`. `/sitemap.json` is `application/json`: the site's content types and taxonomies with their terms, then the pages. Add `?type=<content type>` for one type and `&full=1` for whole records (plain-text content and excerpt, dates, taxonomy terms, the custom fields registered for the REST API, and the featured image with its alt text and caption). Long lists are paged (500 short entries or 25 whole records a page) and carry a `next` address.

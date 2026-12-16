@@ -215,7 +215,76 @@ function lcp_yeast_seo_ie_read_extras( $post, $engine ) {
 }
 
 /**
- * Lowercases and trims header cells, dropping a leading UTF-8 BOM.
+ * The UTF-8 byte-order mark. Written at the start of every CSV this plugin exports, because Excel treats a CSV
+ * without one as Windows-1252 and shows "’" as "â€™".
+ */
+define( 'LCP_YEAST_SEO_IE_BOM', "\xEF\xBB\xBF" );
+
+/**
+ * Repairs text that has been through the wrong character set.
+ *
+ * - Not valid UTF-8: a file saved by Excel as plain "CSV", which is Windows-1252. Converted to UTF-8.
+ * - Valid UTF-8 that is UTF-8 read as Windows-1252 and saved again ("â€™" for "’", "Ã©" for "é"). Undone, but only
+ *   when the result is clean UTF-8 and nothing outside Windows-1252 (such as an emoji) would be lost, so ordinary
+ *   text that happens to contain "Ã" or "Â" is left alone.
+ *
+ * @param string $text Text from an uploaded file.
+ * @return string
+ */
+function lcp_yeast_seo_ie_fix_encoding( $text ) {
+	$text = (string) $text;
+
+	if ( '' === $text ) {
+		return $text;
+	}
+
+	if ( ! mb_check_encoding( $text, 'UTF-8' ) ) {
+		return mb_convert_encoding( $text, 'UTF-8', 'Windows-1252' );
+	}
+
+	// A letter that starts a garbled sequence, followed by what Windows-1252 shows for the bytes that came next.
+	if ( ! preg_match( '/[\x{00C2}\x{00C3}\x{00E2}][\x{0080}-\x{00BF}\x{0152}\x{0153}\x{0160}\x{0161}\x{0178}\x{017D}\x{017E}\x{0192}\x{02C6}\x{02DC}\x{2013}\x{2014}\x{2018}-\x{201E}\x{2020}-\x{2022}\x{2026}\x{2030}\x{2039}\x{203A}\x{20AC}\x{2122}]/u', $text ) ) {
+		return $text;
+	}
+
+	$bytes = lcp_yeast_seo_ie_windows_1252_bytes( $text );
+
+	return null !== $bytes && $bytes !== $text && mb_check_encoding( $bytes, 'UTF-8' ) ? $bytes : $text;
+}
+
+/**
+ * The bytes a text would have been if it had been written as Windows-1252, or null when it cannot have been.
+ *
+ * Windows-1252 leaves a few bytes undefined (0x81, 0x8D, 0x8F, 0x90, 0x9D). When UTF-8 is read as Windows-1252 those
+ * show up as invisible control characters (the 0x9D in a garbled closing quote, for one), so they map straight back.
+ *
+ * @param string $text UTF-8 text.
+ * @return string|null
+ */
+function lcp_yeast_seo_ie_windows_1252_bytes( $text ) {
+	$bytes = '';
+
+	foreach ( (array) preg_split( '//u', $text, -1, PREG_SPLIT_NO_EMPTY ) as $char ) {
+		$code = mb_ord( $char, 'UTF-8' );
+
+		if ( $code <= 0xFF ) {
+			$bytes .= chr( $code );
+		} else {
+			$one = mb_convert_encoding( $char, 'Windows-1252', 'UTF-8' );
+
+			if ( '?' === $one ) {
+				return null;
+			}
+
+			$bytes .= $one;
+		}
+	}
+
+	return $bytes;
+}
+
+/**
+ * Lowercases and trims header cells, dropping a leading UTF-8 BOM (or the same BOM shown as Windows-1252 text).
  *
  * @param array $headers Raw header cells.
  * @return string[]
@@ -223,7 +292,7 @@ function lcp_yeast_seo_ie_read_extras( $post, $engine ) {
 function lcp_yeast_seo_ie_normalize_headers( array $headers ) {
 	return array_map(
 		static function ( $header ) {
-			return strtolower( trim( (string) preg_replace( '/^\xEF\xBB\xBF/', '', (string) $header ) ) );
+			return strtolower( trim( (string) preg_replace( '/^(?:\xEF\xBB\xBF|\xC3\xAF\xC2\xBB\xC2\xBF)/', '', (string) $header ) ) );
 		},
 		$headers
 	);
@@ -276,7 +345,7 @@ function lcp_yeast_seo_ie_extract_row( array $mapped, array $row ) {
 	$out = array();
 
 	foreach ( array( 'url', 'meta_title', 'meta_description', 'noindex', 'canonical' ) as $field ) {
-		$out[ $field ] = isset( $mapped[ $field ], $row[ $mapped[ $field ] ] ) ? (string) $row[ $mapped[ $field ] ] : '';
+		$out[ $field ] = isset( $mapped[ $field ], $row[ $mapped[ $field ] ] ) ? lcp_yeast_seo_ie_fix_encoding( (string) $row[ $mapped[ $field ] ] ) : '';
 	}
 
 	return $out;
@@ -1230,6 +1299,7 @@ function lcp_yeast_seo_ie_handle_export() {
 	header( 'Content-Disposition: attachment; filename=seo-export-' . gmdate( 'Y-m-d' ) . '.csv' );
 
 	$out = fopen( 'php://output', 'w' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fopen
+	fwrite( $out, LCP_YEAST_SEO_IE_BOM ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fwrite -- so Excel reads the file as UTF-8.
 	fputcsv( $out, array( 'URL', 'Meta Title', 'Meta Description', 'Noindex', 'Canonical' ), ',', '"', '\\' );
 
 	foreach ( $lines as $line ) {
@@ -1270,6 +1340,7 @@ function lcp_yeast_seo_ie_handle_export_skipped() {
 	header( 'Content-Disposition: attachment; filename=seo-skipped-' . gmdate( 'Y-m-d' ) . '.csv' );
 
 	$out = fopen( 'php://output', 'w' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fopen
+	fwrite( $out, LCP_YEAST_SEO_IE_BOM ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fwrite -- so Excel reads the file as UTF-8.
 	fputcsv( $out, array( 'URL', 'Meta Title', 'Meta Description', 'Noindex', 'Canonical' ), ',', '"', '\\' );
 
 	foreach ( $skipped as $row ) {
@@ -1388,6 +1459,7 @@ function lcp_yeast_seo_ie_handle_export_backup() {
 	header( 'Content-Disposition: attachment; filename=seo-backup-' . $engine . '-' . gmdate( 'Y-m-d-His' ) . '.csv' );
 
 	$out   = fopen( 'php://output', 'w' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fopen
+	fwrite( $out, LCP_YEAST_SEO_IE_BOM ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fwrite -- so Excel reads the file as UTF-8.
 	$urls  = array();
 	$after = 0;
 

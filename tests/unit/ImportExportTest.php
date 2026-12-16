@@ -474,4 +474,82 @@ class ImportExportTest extends TestCase {
 		$this->assertTrue( lcp_yeast_seo_ie_pending_fits( array( array( 'url' => '/a/' ) ) ) );
 		$this->assertFalse( lcp_yeast_seo_ie_pending_fits( array( array( 'url' => str_repeat( 'x', 7 * 1024 * 1024 ) ) ) ) );
 	}
+
+	/* Character sets */
+
+	public function test_good_text_is_left_exactly_as_it_is() {
+		foreach ( array(
+			'Women’s Wellness Walks in Surrey – Back on Track',
+			'Café – Crème brûlée',
+			'Plain ASCII title',
+			'Emoji 😀 and “quotes”',
+			'Portuguese NÃO and São Paulo',
+			'',
+		) as $text ) {
+			$this->assertSame( $text, lcp_yeast_seo_ie_fix_encoding( $text ), $text );
+		}
+	}
+
+	public function test_text_garbled_by_excel_is_put_back() {
+		$this->assertSame( 'Women’s Wellness Walks in Surrey – Back on Track', lcp_yeast_seo_ie_fix_encoding( 'Womenâ€™s Wellness Walks in Surrey â€“ Back on Track' ) );
+		$this->assertSame( 'Café', lcp_yeast_seo_ie_fix_encoding( 'CafÃ©' ) );
+		// A closing curly quote garbles to "â€" plus an invisible control character; it must be put back too.
+		$this->assertSame( '“Quoted” … £5', lcp_yeast_seo_ie_fix_encoding( "â€œQuotedâ€\u{009D} â€¦ Â£5" ) );
+	}
+
+	public function test_a_windows_1252_file_is_converted() {
+		$this->assertSame( 'Women’s – Café', lcp_yeast_seo_ie_fix_encoding( "Women\x92s \x96 Caf\xE9" ) );
+	}
+
+	public function test_garbled_text_with_something_that_cannot_be_undone_is_left_alone() {
+		$text = 'â€™ and an emoji 😀';
+
+		$this->assertSame( $text, lcp_yeast_seo_ie_fix_encoding( $text ), 'repairing it would turn the emoji into a question mark' );
+	}
+
+	public function test_the_bom_is_dropped_from_the_first_header_whichever_way_it_arrived() {
+		$this->assertSame( array( 'url', 'meta title' ), lcp_yeast_seo_ie_normalize_headers( array( "\xEF\xBB\xBFURL", 'Meta Title' ) ) );
+		$this->assertSame( array( 'url' ), lcp_yeast_seo_ie_normalize_headers( array( "\xC3\xAF\xC2\xBB\xC2\xBFURL" ) ), 'a BOM that was itself read as Windows-1252' );
+	}
+
+	public function test_the_export_marker_is_the_utf8_byte_order_mark() {
+		$this->assertSame( "\xEF\xBB\xBF", LCP_YEAST_SEO_IE_BOM );
+	}
+
+	/**
+	 * Writes a CSV to a temp file and reads it back with the importer.
+	 *
+	 * @param string $contents Raw file contents.
+	 * @return array
+	 */
+	private function read_csv( $contents ) {
+		$path = tempnam( sys_get_temp_dir(), 'ysi' );
+
+		file_put_contents( $path, $contents );
+
+		$rows = lcp_yeast_seo_ie_parse_csv( $path );
+
+		unlink( $path );
+
+		return $rows;
+	}
+
+	public function test_a_utf8_csv_with_a_bom_reads_back_correctly() {
+		$rows = $this->read_csv( LCP_YEAST_SEO_IE_BOM . "URL,Meta Title,Meta Description\n/a/,\"Women’s Wellness Walks in Surrey – Back on Track\",\"Join the free Monday Run Club.\"\n" );
+
+		$this->assertSame( 'Women’s Wellness Walks in Surrey – Back on Track', $rows[0]['meta_title'] );
+		$this->assertSame( '/a/', $rows[0]['url'] );
+	}
+
+	public function test_a_csv_saved_by_excel_as_windows_1252_reads_back_correctly() {
+		$rows = $this->read_csv( "URL,Meta Title\n/a/,\"Women\x92s Wellness Walks \x96 Back on Track\"\n" );
+
+		$this->assertSame( 'Women’s Wellness Walks – Back on Track', $rows[0]['meta_title'] );
+	}
+
+	public function test_a_csv_that_was_already_garbled_is_repaired_on_the_way_in() {
+		$rows = $this->read_csv( "URL,Meta Title\n/a/,\"Womenâ€™s Wellness Walks in Surrey â€“ Back on Track\"\n" );
+
+		$this->assertSame( 'Women’s Wellness Walks in Surrey – Back on Track', $rows[0]['meta_title'] );
+	}
 }
