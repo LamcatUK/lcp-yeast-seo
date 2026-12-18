@@ -3,7 +3,7 @@ Tags: seo, schema, sitemap, meta description, open graph
 Requires at least: 6.0
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 0.25.1
+Stable tag: 0.25.2
 
 Per-post SEO controls for titles, descriptions, social tags, canonical URLs and schema, with XML sitemaps. Built to replace Yoast one feature at a time.
 
@@ -33,6 +33,9 @@ After every deploy, run the smoke test against the live site. It checks the site
     LCP_SMOKE_URL=https://example.com LCP_SMOKE_ARCHIVE=/guides/ composer test:smoke
 
 == Changelog ==
+
+= 0.25.2 =
+* Fix: on a local development site over plain http (.local, .test, localhost), opening the sitemap in a browser showed raw XML instead of the formatted view, because browsers send no Sec-Fetch headers there. Live sites behave as before.
 
 = 0.25.1 =
 * Fix: exported CSVs showed odd characters in Excel ("Womenâ€™s Wellness Walks in Surrey â€“ Back on Track" for "Women’s Wellness Walks in Surrey – Back on Track"). The files were correct UTF-8, but without the byte-order mark Excel guesses Windows-1252. The export, the skipped-rows file and the backup now start with the UTF-8 mark, so Excel, Numbers and Sheets all read them correctly.

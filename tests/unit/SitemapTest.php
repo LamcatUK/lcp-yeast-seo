@@ -79,4 +79,17 @@ class SitemapTest extends TestCase {
 
 		$this->assertFalse( lcp_yeast_seo_sitemap_images_enabled() );
 	}
+
+	public function test_a_browser_visit_to_a_local_host_over_plain_http_is_recognised() {
+		$this->assertTrue( lcp_yeast_seo_is_local_page_visit( 'stoolchamber.local', '1', 'text/html,application/xhtml+xml,*/*' ) );
+	}
+
+	public function test_a_live_host_never_uses_the_local_fallback() {
+		$this->assertFalse( lcp_yeast_seo_is_local_page_visit( 'stoolchamber.lamcat.uk', '1', 'text/html' ) );
+	}
+
+	public function test_a_crawler_or_script_on_a_local_host_still_gets_xml() {
+		$this->assertFalse( lcp_yeast_seo_is_local_page_visit( 'stoolchamber.local', '', 'text/html' ) );
+		$this->assertFalse( lcp_yeast_seo_is_local_page_visit( 'stoolchamber.local', '1', '*/*' ) );
+	}
 }

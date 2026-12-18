@@ -236,8 +236,10 @@ function lcp_yeast_seo_output_xml( $xml ) {
  * Decided by Sec-Fetch-Dest: document, which browsers send on navigation and
  * which crawlers, scripts and fetch() calls do not. The Accept header is not
  * used: some crawlers include text/html in it, and handing one HTML in place
- * of the sitemap would break it. When the header is absent (crawlers, plain
- * HTTP, older browsers) the answer is no, so XML is always the fallback.
+ * of the sitemap would break it. When the header is absent (crawlers, older
+ * browsers) the answer is no, so XML is always the fallback. The one exception
+ * is a local development host: browsers send no Sec-Fetch headers over plain
+ * HTTP, so there a page visit is recognised by its other headers.
  * `?xml=1` forces XML in a browser.
  *
  * @return bool
@@ -249,7 +251,31 @@ function lcp_yeast_seo_request_wants_html() {
 
 	$dest = isset( $_SERVER['HTTP_SEC_FETCH_DEST'] ) ? sanitize_text_field( wp_unslash( $_SERVER['HTTP_SEC_FETCH_DEST'] ) ) : '';
 
-	return 'document' === $dest;
+	if ( '' !== $dest ) {
+		return 'document' === $dest;
+	}
+
+	return lcp_yeast_seo_is_local_page_visit(
+		(string) wp_parse_url( home_url( '/' ), PHP_URL_HOST ),
+		isset( $_SERVER['HTTP_UPGRADE_INSECURE_REQUESTS'] ) ? sanitize_text_field( wp_unslash( $_SERVER['HTTP_UPGRADE_INSECURE_REQUESTS'] ) ) : '',
+		isset( $_SERVER['HTTP_ACCEPT'] ) ? sanitize_text_field( wp_unslash( $_SERVER['HTTP_ACCEPT'] ) ) : ''
+	);
+}
+
+/**
+ * Whether a request without Sec-Fetch headers is a browser opening a page on a
+ * local development host: it asks to upgrade insecure requests, which browsers
+ * do when navigating, and accepts HTML.
+ *
+ * @param string $host    Site host name.
+ * @param string $upgrade Upgrade-Insecure-Requests header.
+ * @param string $accept  Accept header.
+ * @return bool
+ */
+function lcp_yeast_seo_is_local_page_visit( $host, $upgrade, $accept ) {
+	return lcp_yeast_seo_indexnow_host_is_local( $host )
+		&& '1' === $upgrade
+		&& false !== strpos( $accept, 'text/html' );
 }
 
 /**
